@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cisco-wlc-ap-inventory — Documentation</title>
+<style>
+  :root {
+    --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --panel: #f6f8fa;
+    --border: #d1d9e0; --accent: #1f3864; --warn-bg: #fff8e6; --warn-border: #e0b84c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --panel: #161b22;
+      --border: #30363d; --accent: #79a6ff; --warn-bg: #2b2310; --warn-border: #8a6d1f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, "Segoe UI", Calibri, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { border-bottom: 2px solid var(--accent); padding-bottom: 16px; margin-bottom: 8px; }
+  h1 { margin: 0 0 4px; font-size: 2rem; color: var(--accent); }
+  .tagline { margin: 0; color: var(--muted); }
+  nav { margin: 16px 0 8px; font-size: 0.95rem; }
+  nav a { margin-right: 14px; white-space: nowrap; }
+  h2 { margin-top: 40px; font-size: 1.35rem; color: var(--accent);
+       border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  a { color: var(--accent); }
+  code { font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 0.9em;
+         background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+  pre { background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+        padding: 14px 16px; overflow-x: auto; line-height: 1.45; }
+  pre code { background: none; border: 0; padding: 0; font-size: 0.88em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--border); }
+  th { background: var(--panel); }
+  td:first-child { white-space: nowrap; }
+  .note { background: var(--warn-bg); border-left: 4px solid var(--warn-border);
+          padding: 10px 14px; border-radius: 4px; margin: 16px 0; }
+  .cards { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+  .card { flex: 1 1 150px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: var(--panel); }
+  .card b { display: block; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+  ol li, ul li { margin-bottom: 6px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 0.85rem;
+           border-top: 1px solid var(--border); padding-top: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>cisco-wlc-ap-inventory</h1>
+  <p class="tagline">Daily AP inventory check for Cisco Catalyst 9800 wireless controllers: what's missing, what moved, how many clients, and how clean the air is, compared with yesterday.</p>
+</header>
+
+<nav>
+  <a href="#overview">Overview</a>
+  <a href="#requirements">Requirements</a>
+  <a href="#usage">Usage</a>
+  <a href="#report">The report</a>
+  <a href="#moves">Port moves</a>
+  <a href="#cleanair">CleanAir</a>
+  <a href="#output">Output files</a>
+  <a href="#commands">Commands</a>
+  <a href="#exit">Exit codes</a>
+</nav>
+
+<h2 id="overview">Overview</h2>
+<p>Run it by hand once a day. For each controller it:</p>
+<ol>
+  <li>Connects over SSH and runs read-only <code>show</code> commands.</li>
+  <li>Builds a one-row-per-AP inventory keyed on each AP's wired LAN-port (Ethernet) MAC.</li>
+  <li>Saves everything as a dated history copy.</li>
+  <li>Compares it with the most recent previous copy and writes a self-contained HTML report: one file, works offline, no scripts or external links.</li>
+</ol>
+
+<h2 id="requirements">Requirements</h2>
+<ul>
+  <li>Bash, awk and <code>ssh</code> on a management workstation or Linux host. Nothing is installed on the controller.</li>
+  <li>SSH to each 9800 without a password prompt (key or agent). The scripts use <code>BatchMode=yes</code>.</li>
+  <li>A read-only login on the controller is enough.</li>
+</ul>
+
+<h2 id="usage">Usage</h2>
+<pre><code>./wlc-ap-inventory.sh wlc1.example.com
+./wlc-ap-inventory.sh -f wlc-controllers.txt
+./wlc-ap-inventory.sh -u netops -o /data/wap-inventory -f wlc-controllers.txt</code></pre>
+<p><code>wlc-controllers.txt</code> can be built from SolarWinds with <a href="https://christopherwhull.github.io/solarwinds-node-export/">solarwinds-node-export</a>.</p>
+<table>
+  <thead><tr><th>Option</th><th>Meaning</th><th>Default</th></tr></thead>
+  <tbody>
+    <tr><td><code>-o &lt;dir&gt;</code></td><td>History folder</td><td><code>~/wap-inventory</code></td></tr>
+    <tr><td><code>-u &lt;user&gt;</code></td><td>SSH user</td><td>current user</td></tr>
+    <tr><td><code>-p &lt;port&gt;</code></td><td>SSH port</td><td><code>22</code></td></tr>
+    <tr><td><code>-f &lt;file&gt;</code></td><td>Controller list, one per line, <code>#</code> comments</td><td></td></tr>
+    <tr><td><code>-n</code></td><td>Collect only, skip the comparison</td><td></td></tr>
+    <tr><td><code>-h</code></td><td>Help</td><td></td></tr>
+  </tbody>
+</table>
+<p>To re-run only the comparison: <code>./wlc-ap-compare.sh ~/wap-inventory/wlc1.example.com</code></p>
+<p>Example run (illustrative):</p>
+<pre><code>[wlc1.example.com] Collecting AP inventory...
+[wlc1.example.com] 412 AP(s), 1 not registered, 3876 client(s). Saved: ~/wap-inventory/wlc1.example.com/20261215-073002
+[wlc1.example.com] APs MISSING: 412 AP(s), 3876 client(s), 2 missing, 1 not registered, 0 new, 3 changed, 1 port move(s)
+[wlc1.example.com] Port moves: 1  (.../port-moves.html)
+[wlc1.example.com] Report: .../report.html</code></pre>
+
+<h2 id="report">The report</h2>
+<p><code>report.html</code> puts what matters first. The top row of the page:</p>
+<div class="cards">
+  <div class="card"><b>Wireless APs</b>count, and change since last copy</div>
+  <div class="card"><b>Clients</b>count, and change since last copy</div>
+  <div class="card"><b>Missing APs</b>in last copy, gone now</div>
+  <div class="card"><b>Not registered</b>present but not Registered</div>
+  <div class="card"><b>Port moves</b>link to the port-move report</div>
+  <div class="card"><b>Worst air quality</b>lowest CleanAir AQI and its AP</div>
+</div>
+<p>Then, in order: the <strong>Missing APs</strong> table (name, MAC, model, serial, last IP, location, site tag, last switch and port), <strong>Not registered</strong>, <strong>New APs</strong>, <strong>Changed APs</strong> (field, before, now), and <strong>All APs</strong>: clients, air quality per band, interferers, state, model, serial, MAC, IP, location, tags, switch and port.</p>
+<table>
+  <thead><tr><th>Result</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Missing</td><td>In the previous copy, not in this one</td></tr>
+    <tr><td>New</td><td>In this copy, not in the previous one</td></tr>
+    <tr><td>Not registered</td><td>Present, but state is not <code>Registered</code></td></tr>
+    <tr><td>Changed</td><td>Same MAC, but name, model, serial, IP, state, location, country, tags, switch or port changed</td></tr>
+  </tbody>
+</table>
+<p>Because APs are matched on MAC, a renamed AP shows as <em>changed</em>, not as one missing plus one new.</p>
+
+<h2 id="moves">Port moves</h2>
+<p><code>port-moves.html</code> is a separate report of APs whose switch or switch port changed since the last copy, keyed on the AP's <strong>wired LAN-port (Ethernet) MAC</strong>. For each move it shows the MAC, the AP name (and old name if it was renamed), the switch and port before and now, and the AP's IP. Switch and port come from CDP. An AP that had a CDP neighbour before and none now is listed as <em>(no CDP now)</em>, since that often means it was re-cabled.</p>
+<p>To look at the switch side of a move, use the switch baseline from <a href="https://christopherwhull.github.io/cisco-switch-precheck/">cisco-switch-precheck</a>.</p>
+
+<h2 id="cleanair">CleanAir and interference</h2>
+<p>CleanAir is the 9800 feature that shows non-Wi-Fi interference (microwaves, Bluetooth, video bridges, jammers and so on). For every AP the report shows:</p>
+<ul>
+  <li><strong>AQ 2.4 / AQ 5 / AQ 6</strong>: the lowest Air Quality Index of the AP's radios on that band. 100 is clean; values below 60 are highlighted.</li>
+  <li><strong>Interferers</strong>: non-Wi-Fi interferers the AP currently sees, all bands added together.</li>
+</ul>
+<p>RRM data (<code>show ap auto-rf</code>: Wi-Fi interference, noise, channel load) and the CleanAir device and config output are saved in <code>raw/</code> for when you need to dig in. Air quality and clients change all the time, so they are reported but never count as inventory changes. A band the AP or software release doesn't support is left blank.</p>
+
+<h2 id="output">Output files</h2>
+<pre><code>~/wap-inventory/&lt;controller&gt;/&lt;YYYYMMDD-HHMMSS&gt;/
+    report.html          main report
+    port-moves.html      AP port moves, keyed on LAN MAC
+    compare.txt          main report as text
+    port-moves.txt       port moves as text
+    inventory.tsv        one row per AP (the copy that is compared)
+    clients-per-ap.tsv   clients per AP
+    cleanair-per-ap.tsv  CleanAir AQI per band and interferers per AP
+    summary.txt          counts for this copy
+    raw/                 output of every command</code></pre>
+<p>The comparison uses the newest earlier copy for the same controller that completed. A run where <code>show ap summary</code> failed is marked <code>INCOMPLETE</code> and never used.</p>
+
+<h2 id="commands">Commands sent</h2>
+<p>All read-only. Each runs in its own SSH session, because IOS-XE runs one command per SSH exec.</p>
+<pre><code>show clock
+show version
+show wireless summary
+show ap summary
+show ap tag summary
+show ap cdp neighbors
+show ap uptime
+show ap config general
+show wireless client summary
+show ap dot11 {24ghz|5ghz|6ghz} cleanair air-quality summary
+show ap dot11 {24ghz|5ghz|6ghz} cleanair device type all
+show ap dot11 {24ghz|5ghz|6ghz} cleanair config
+show ap auto-rf dot11 {24ghz|5ghz|6ghz}</code></pre>
+
+<div class="note">
+  <strong>First run on your network.</strong> The parsers were built from the 9800's documented output formats and tested with sample output, not a live controller. After the first real run, compare <code>raw/show_ap_summary.txt</code> with <code>inventory.tsv</code>. If columns don't line up on your software release, send the raw file so the parser can be adjusted.
+</div>
+
+<h2 id="exit">Exit codes</h2>
+<table>
+  <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>Collected; no changes since the last copy (or first copy)</td></tr>
+    <tr><td><code>1</code></td><td>Bad options, ssh missing, or a controller could not be collected</td></tr>
+    <tr><td><code>2</code></td><td>Collected; something changed: missing, new, not registered, changed or moved APs</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  cisco-wlc-ap-inventory · Christopher Hull · <a href="https://github.com/christopherwhull/cisco-wlc-ap-inventory">Source on GitHub</a>
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,81 @@
+{
+  "_about": "Machine-readable description of this project and its peer projects. Keep in sync across the suite.",
+  "name": "cisco-wlc-ap-inventory",
+  "title": "Cisco Catalyst 9800 daily AP inventory check",
+  "description": "Daily, manually run access point inventory check for Catalyst 9800 controllers: AP count, clients, missing APs, port moves and CleanAir air quality, compared with the previous day, in a self-contained HTML report.",
+  "suite": "Network operations tools (F5, Cisco switches, Cisco wireless, SolarWinds)",
+  "role_in_suite": "consumer",
+  "author": "Christopher Hull",
+  "repository": "https://github.com/christopherwhull/cisco-wlc-ap-inventory",
+  "documentation": "https://christopherwhull.github.io/cisco-wlc-ap-inventory/",
+  "language": "Bash",
+  "runs_on": "Management workstation or Linux host with SSH access to the controllers",
+  "requires": [
+    "bash",
+    "awk",
+    "ssh with key/agent authentication"
+  ],
+  "entry_points": [
+    {
+      "file": "wlc-ap-inventory.sh",
+      "purpose": "Collect AP inventory, clients and CleanAir from each 9800, save a dated copy, then compare",
+      "input_list": "wlc-controllers.txt"
+    },
+    {
+      "file": "wlc-ap-compare.sh",
+      "purpose": "Compare the newest copy with the most recent previous one; writes report.html and port-moves.html"
+    }
+  ],
+  "inputs": [
+    "wlc-controllers.txt from solarwinds-node-export (-f)",
+    "or controller names on the command line"
+  ],
+  "outputs": [
+    "~/wap-inventory/<wlc>/<timestamp>/report.html",
+    "port-moves.html",
+    "inventory.tsv",
+    "compare.txt",
+    "raw/"
+  ],
+  "safety": "Read-only against network devices and databases, except f5-ucs-backup which writes backups and a cron entry on the BIG-IP.",
+  "suite_workflow": [
+    "1. solarwinds-node-export: build device lists from the SolarWinds database",
+    "2. cisco-switch-precheck: baseline switches before a change, again after, then compare",
+    "3. cisco-wlc-ap-inventory: daily AP inventory check against yesterday",
+    "4. f5-ucs-backup / f5-apm-session-report: run on the BIG-IPs listed in f5-bigip.txt"
+  ],
+  "peers": [
+    {
+      "name": "solarwinds-node-export",
+      "title": "SolarWinds node and interface export",
+      "role": "source",
+      "relationship": "gets its controller list from it",
+      "repository": "https://github.com/christopherwhull/solarwinds-node-export",
+      "documentation": "https://christopherwhull.github.io/solarwinds-node-export/"
+    },
+    {
+      "name": "cisco-switch-precheck",
+      "title": "Cisco switch pre-change baseline and comparison",
+      "role": "consumer",
+      "relationship": "sibling check: AP port moves show the switch and port to look at in the switch baseline",
+      "repository": "https://github.com/christopherwhull/cisco-switch-precheck",
+      "documentation": "https://christopherwhull.github.io/cisco-switch-precheck/"
+    },
+    {
+      "name": "f5-ucs-backup",
+      "title": "F5 BIG-IP encrypted UCS backup",
+      "role": "device-side",
+      "relationship": "peer network tool in the same suite",
+      "repository": "https://github.com/christopherwhull/f5-ucs-backup",
+      "documentation": "https://christopherwhull.github.io/f5-ucs-backup/"
+    },
+    {
+      "name": "f5-apm-session-report",
+      "title": "F5 APM session report",
+      "role": "device-side",
+      "relationship": "peer network tool in the same suite",
+      "repository": "https://github.com/christopherwhull/f5-apm-session-report",
+      "documentation": "https://christopherwhull.github.io/f5-apm-session-report/"
+    }
+  ]
+}
